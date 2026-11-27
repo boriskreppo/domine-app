@@ -102,11 +102,14 @@ export const subscribeToData = (callback) => {
 export const saveData = async (data) => {
   try {
     const { currentGame, lastScoreGoal, pairs } = data;
-    await setDoc(DOC_REF, {
-      currentGame: currentGame || null,
-      lastScoreGoal: lastScoreGoal || 150,
-      pairs: pairs || []
-    });
+    // Upisujemo samo ono sto stvarno imamo, i to sa merge: true.
+    // Tako upis pre prvog ucitavanja (kad "pairs" jos ne postoji u stanju)
+    // ne moze da pregazi parove ili bilo koje drugo polje u bazi.
+    const payload = {};
+    if (currentGame !== undefined) payload.currentGame = currentGame || null;
+    if (lastScoreGoal) payload.lastScoreGoal = lastScoreGoal;
+    if (Array.isArray(pairs)) payload.pairs = pairs;
+    await setDoc(DOC_REF, payload, { merge: true });
   } catch (e) {
     console.error("Firebase write error:", e);
   }

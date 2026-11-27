@@ -3,6 +3,7 @@ import Home from './pages/Home';
 import Game from './pages/Game';
 import PairSelection from './pages/PairSelection';
 import { PAIRS } from './utils/pairs';
+import { notifyGameStarted } from './utils/push';
 import { loadData, saveData, subscribeToData, addPastGame, clearPastGames } from './utils/storage';
 
 const getDeviceId = () => {
@@ -43,6 +44,8 @@ function App() {
     const today = new Date();
     const dateStr = `${today.getDate().toString().padStart(2, '0')}.${(today.getMonth() + 1).toString().padStart(2, '0')}.`;
     
+    const startTime = Date.now();
+
     updateAndSaveData(prev => ({
       ...prev,
       lastScoreGoal: maxScore,
@@ -52,11 +55,14 @@ function App() {
         player1Score: 0,
         player2Score: 0,
         date: dateStr,
-        startTime: Date.now(),
+        startTime,
         isActive: true,
         maxScore: maxScore
       }
     }));
+
+    // Obavestavamo ostale uredjaje da je partija pokrenuta
+    notifyGameStarted(DEVICE_ID, startTime, selectedPair, maxScore);
   };
 
   const handleEndGame = () => {
@@ -150,6 +156,7 @@ function App() {
         pairs={pairsList}
         onSelectPair={setSelectedPair} 
         onAddPair={handleAddPair}
+        deviceId={DEVICE_ID}
       />
     );
   }

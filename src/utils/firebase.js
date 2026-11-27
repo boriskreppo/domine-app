@@ -11,5 +11,5 @@ const firebaseConfig = {
   measurementId: "G-GXHC02J9DP"
 };
 
-const app = initializeApp(firebaseConfig);
+export const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);

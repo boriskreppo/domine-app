@@ -1,11 +1,36 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { isPushAvailable, getPushStatus, enablePush, disablePush } from '../utils/push';
 import styles from './PairSelection.module.css';
 import Button from '../components/Button';
 
-const PairSelection = ({ data, pairs, onSelectPair, onAddPair }) => {
+const PairSelection = ({ data, pairs, onSelectPair, onAddPair, deviceId }) => {
   const [isAdding, setIsAdding] = useState(false);
   const [p1, setP1] = useState('');
   const [p2, setP2] = useState('');
+
+  const [pushAvailable, setPushAvailable] = useState(false);
+  const [pushStatus, setPushStatus] = useState(getPushStatus());
+  const [pushBusy, setPushBusy] = useState(false);
+
+  useEffect(() => {
+    isPushAvailable().then(setPushAvailable);
+  }, []);
+
+  const togglePush = async () => {
+    setPushBusy(true);
+    try {
+      if (pushStatus === 'enabled') {
+        await disablePush();
+      } else {
+        await enablePush(deviceId);
+      }
+    } catch (e) {
+      console.error('Push error:', e);
+      alert('Obaveštenja nisu uključena. Na iPhone-u aplikacija mora biti dodata na početni ekran.');
+    }
+    setPushStatus(getPushStatus());
+    setPushBusy(false);
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -52,6 +77,14 @@ const PairSelection = ({ data, pairs, onSelectPair, onAddPair }) => {
         <button className={styles.addPairBtn} onClick={() => setIsAdding(true)}>
           + Dodaj novi par
         </button>
+
+        {pushAvailable && (
+          <button className={styles.addPairBtn} onClick={togglePush} disabled={pushBusy || pushStatus === 'denied'}>
+            {pushStatus === 'enabled' && 'Obaveštenja: UKLJUČENA (isključi)'}
+            {pushStatus === 'off' && 'Uključi obaveštenja'}
+            {pushStatus === 'denied' && 'Obaveštenja blokirana u podešavanjima'}
+          </button>
+        )}
       </div>
 
       {isAdding && (
