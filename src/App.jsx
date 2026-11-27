@@ -3,7 +3,7 @@ import Home from './pages/Home';
 import Game from './pages/Game';
 import PairSelection from './pages/PairSelection';
 import { PAIRS } from './utils/pairs';
-import { notifyGameStarted } from './utils/push';
+import { notifyGameStarted, syncPushToken } from './utils/push';
 import { loadData, saveData, subscribeToData, addPastGame, clearPastGames } from './utils/storage';
 
 const getDeviceId = () => {
@@ -19,16 +19,25 @@ const DEVICE_ID = getDeviceId();
 function App() {
   const [data, setData] = useState(loadData());
   const [selectedPair, setSelectedPair] = useState(null);
+  const [isLoaded, setIsLoaded] = useState(false);
 
   // Sinhronizacija u pozadini (Firebase WebSockets)
   useEffect(() => {
     // Kada se baza na internetu promeni, Firebase automatski zove ovu funkciju u mili-sekundi
     const unsubscribe = subscribeToData((serverData) => {
       setData(serverData);
+      setIsLoaded(true);
     });
+
+    // Ako baza ne odgovori (npr. nema mreze), ne drzimo korisnika na loading ekranu
+    const fallbackTimer = setTimeout(() => setIsLoaded(true), 5000);
+    syncPushToken(DEVICE_ID);
     
     // Kada se komponenta ugasi, prekidamo osluškivanje
-    return () => unsubscribe();
+    return () => {
+      clearTimeout(fallbackTimer);
+      unsubscribe();
+    };
   }, []);
 
   // Centralizovana funkcija za promenu stanja i istovremeno snimanje na API
@@ -73,14 +82,17 @@ function App() {
   };
 
   const handleGameWin = async (winnerName) => {
-    const newGame = {
-      date: data.currentGame.date,
-      winner: winnerName,
-      pairId: selectedPair.id
-    };
-    
-    await addPastGame(newGame);
-    
+    // Koristimo partiju iz baze, a ne selectedPair, koji je null posle ponovnog otvaranja aplikacije
+    const game = data.currentGame;
+    if (!game) return;
+
+    const saved = await addPastGame(
+      { date: game.date, winner: winnerName, pairId: game.pairId },
+      String(game.startTime || Date.now())
+    );
+    // Ako upis nije uspeo, partiju ne gasimo da rezultat ne bi bio izgubljen
+    if (!saved) return;
+
     updateAndSaveData(prev => ({
       ...prev,
       currentGame: null
@@ -132,10 +144,22 @@ function App() {
     });
   };
 
+  if (!isLoaded) {
+    return (
+      <div className="page-container" style={{ justifyContent: 'center', textAlign: 'center' }}>
+        [ LOADING ]_
+      </div>
+    );
+  }
+
   // AKO POSTOJI AKTIVNA IGRA:
   // Preskačemo sve i automatski sve uređaje ubacujemo u tu igru!
   if (data.currentGame && data.currentGame.pairId) {
-    const playingPair = pairsList[data.currentGame.pairId] || selectedPair;
+    const playingPair = pairsList[data.currentGame.pairId] || selectedPair || {
+      id: data.currentGame.pairId,
+      player1: 'Igrač 1',
+      player2: 'Igrač 2'
+    };
     return (
       <Game 
         gameData={data.currentGame} 

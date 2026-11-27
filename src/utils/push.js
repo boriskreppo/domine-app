@@ -53,6 +53,29 @@ export const disablePush = async () => {
   }
 };
 
+// Pri startu osvezava token: FCM ume da ga promeni, a server brise nevazece.
+// Ponovni upis vraca i dokument koji je server u medjuvremenu obrisao.
+export const syncPushToken = async (deviceId) => {
+  const oldToken = localStorage.getItem(TOKEN_KEY);
+  if (!oldToken || !(await isPushAvailable()) || Notification.permission !== 'granted') return;
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    const token = await getToken(getMessaging(app), {
+      vapidKey: VAPID_KEY,
+      serviceWorkerRegistration: registration
+    });
+    if (!token) {
+      localStorage.removeItem(TOKEN_KEY);
+      return;
+    }
+    await setDoc(tokenRef(token), { deviceId, createdAt: Date.now() }, { merge: true });
+    if (token !== oldToken) await deleteDoc(tokenRef(oldToken));
+    localStorage.setItem(TOKEN_KEY, token);
+  } catch (e) {
+    console.warn('Push sync error:', e);
+  }
+};
+
 // Javlja serveru da je partija pokrenuta; server proverava u bazi da je to stvarno tacno
 export const notifyGameStarted = (deviceId, startTime, pair, maxScore) => {
   fetch('/api/notify', {

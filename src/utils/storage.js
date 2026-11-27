@@ -17,10 +17,16 @@ export const loadData = () => {
 
 // Funkcija koja uspostavlja trajnu WebSocket vezu sa bazom (kombinuje globalni doc i subkolekciju)
 export const subscribeToData = (callback) => {
-  let docState = { currentGame: null, lastScoreGoal: 150 };
+  let docState = { currentGame: null, lastScoreGoal: 150, pairs: [] };
   let pastGamesState = [];
+  let docLoaded = false;
+  let pastLoaded = false;
+  let closed = false;
+  let unsubFallback = null;
 
+  // Ne saljemo stanje dok oba izvora nisu stigla, da UI ne treperi sa praznim podacima
   const emitUpdate = () => {
+    if (!docLoaded || !pastLoaded) return;
     callback({
       ...docState,
       pastGames: pastGamesState
@@ -68,6 +74,7 @@ export const subscribeToData = (callback) => {
     } else {
       docState = { currentGame: null, lastScoreGoal: 150, pairs: [] };
     }
+    docLoaded = true;
     emitUpdate();
   }, (error) => {
     console.error("Firebase listen error:", error);
@@ -80,22 +87,27 @@ export const subscribeToData = (callback) => {
       id: doc.id,
       ...doc.data()
     }));
+    pastLoaded = true;
     emitUpdate();
   }, (error) => {
+    if (closed) return;
     console.warn("Firebase ordered listen error (order index may be missing), retrying raw:", error);
     // Fallback na neuređen upit
-    onSnapshot(PAST_GAMES_REF, (snapshot) => {
+    unsubFallback = onSnapshot(PAST_GAMES_REF, (snapshot) => {
       pastGamesState = snapshot.docs.map(doc => ({
         id: doc.id,
         ...doc.data()
       })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      pastLoaded = true;
       emitUpdate();
     });
   });
 
   return () => {
+    closed = true;
     unsubDoc();
     unsubPastGames();
+    if (unsubFallback) unsubFallback();
   };
 };
 
@@ -115,16 +127,18 @@ export const saveData = async (data) => {
   }
 };
 
-export const addPastGame = async (game) => {
+// gameId je stalan po partiji (startTime), pa dupli poziv prepise isti dokument umesto da pravi duplikat
+export const addPastGame = async (game, gameId = Date.now().toString()) => {
   try {
-    const gameId = Date.now().toString();
     const docRef = doc(db, 'domine_data', 'global_state', 'past_games', gameId);
     await setDoc(docRef, {
       ...game,
       createdAt: Date.now()
     });
+    return true;
   } catch (e) {
     console.error("Error adding past game:", e);
+    return false;
   }
 };
 

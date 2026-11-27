@@ -6,6 +6,7 @@ import ConfirmationModal from '../components/ConfirmationModal';
 const Game = ({ gameData, selectedPair, isHost, onUpdateScore, onEndGame, onGameWin }) => {
   const [pendingWinner, setPendingWinner] = useState(null);
   const [lastAction, setLastAction] = useState(null); 
+  const [isConfirming, setIsConfirming] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -90,8 +91,15 @@ const Game = ({ gameData, selectedPair, isHost, onUpdateScore, onEndGame, onGame
     }
   };
 
-  const handleConfirmWin = () => {
-    onGameWin(pendingWinner.name);
+  const handleConfirmWin = async () => {
+    // Zakljucavamo dugme da dupli tap ne upise partiju dvaput
+    if (isConfirming) return;
+    setIsConfirming(true);
+    try {
+      await onGameWin(pendingWinner.name);
+    } finally {
+      setIsConfirming(false);
+    }
   };
 
   const handleCancelWin = () => {
